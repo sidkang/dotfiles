@@ -77,7 +77,7 @@ def hammerspoon_url(route: str, **params: str) -> str:
 def hammerspoon(route: str, **params: str) -> None:
     """Call a Hammerspoon URL route over IPC; fall back to `open` if Hammerspoon is not reachable."""
     url = hammerspoon_url(route, **params)
-    if run_cmd((HS_CLI, "-q", "-c", f'hsurl("{url}")')).returncode != 0:
+    if run_cmd((HS_CLI, "-a", "-q", "-c", f'hsurl("{url}")')).returncode != 0:
         run_cmd(("open", "-g", f"hammerspoon://{url}"))
 
 

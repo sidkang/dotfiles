@@ -58,7 +58,7 @@ autocmd("BufWritePre", {
 -- command line only after typing non-ASCII text or when focus came back.
 if vim.uv.os_uname().sysname == "Darwin" and not (vim.env.SSH_TTY or vim.env.SSH_CONNECTION) then
 	local en = false
-	local hs = vim.fn.expand("~/.local/bin/hs")
+	local hs = "/opt/homebrew/bin/hs"
 	local switch_en = function()
 		if en then return end
 		en = true
@@ -68,7 +68,7 @@ if vim.uv.os_uname().sysname == "Darwin" and not (vim.env.SSH_TTY or vim.env.SSH
 			fallback()
 			return
 		end
-		vim.system({ hs, "-q", "-c", 'hsurl("switchIME?to=en")' }, {}, function(result)
+		vim.system({ hs, "-a", "-q", "-c", 'hsurl("switchIME?to=en")' }, {}, function(result)
 			if result.code ~= 0 then fallback() end
 		end)
 	end

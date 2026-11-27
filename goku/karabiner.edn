@@ -6,7 +6,7 @@
              :as "/opt/homebrew/bin/aerospace %s"
              :as-py "export PATH=\"/opt/homebrew/bin:/usr/bin:$PATH\";python3 $HOME/.config/aerospace/as.py %s"
              :sh "export PATH=\"/opt/homebrew/bin:/usr/bin:$PATH\";%s"
-             :hs "/opt/homebrew/bin/hs -q -c 'hsurl(\"%s\")'"
+             :hs "/opt/homebrew/bin/hs -a -q -c 'hsurl(\"%1$s\")' || /usr/bin/open -g 'hammerspoon://%1$s'"
              :m1ddc "/opt/homebrew/bin/m1ddc %s"}
  :simlayers {:z-mode {:key :z}
              :f-mode {:key :f}
