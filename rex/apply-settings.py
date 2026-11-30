@@ -20,6 +20,9 @@ PREFS = Path.home() / "Library/Preferences" / f"{DOMAIN}.plist"
 
 FONT_NAME = "Sarasa Term Slab SS17 SC Nerd Font"
 FONT_SIZE = 14.5
+HOST_FONT_SIZE_DELTAS = {
+    "level5": 1.0,
+}
 CURSOR_STYLE = "block"
 CURSOR_BLINK_MS = 400
 CURSOR_SHADER = "comet"
@@ -44,9 +47,14 @@ def ensure_remote_control() -> None:
     defaults_write("rex.client.remoteControl", "-bool", "true")
 
 
-def apply_workspace_settings() -> None:
+def resolve_font_size(host: str | None = None) -> float:
+    name = (local_hostname() if host is None else host).casefold()
+    return FONT_SIZE + HOST_FONT_SIZE_DELTAS.get(name, 0.0)
+
+
+def apply_workspace_settings(font_size: float) -> None:
     defaults_write("Workspace.terminalFontName", "-string", FONT_NAME)
-    defaults_write("Workspace.terminalFontPointSize", "-float", str(FONT_SIZE))
+    defaults_write("Workspace.terminalFontPointSize", "-float", str(font_size))
     defaults_write("Workspace.terminalCursorStyle", "-string", CURSOR_STYLE)
     defaults_write("Workspace.terminalCursorStyleForced", "-bool", "true")
     defaults_write("Workspace.terminalCursorBlinkUsesCustomInterval", "-bool", "true")
@@ -206,11 +214,12 @@ def main() -> int:
         print(f"missing {THEME_FILE}", file=sys.stderr)
         return 1
 
+    font_size = resolve_font_size()
     ensure_remote_control()
-    apply_workspace_settings()
+    apply_workspace_settings(font_size)
     data = load_prefs()
     theme_id = import_theme_if_needed(data)
-    print(f"font={FONT_NAME} size={FONT_SIZE}")
+    print(f"font={FONT_NAME} size={font_size}")
     print(f"cursor={CURSOR_STYLE} blink_ms={CURSOR_BLINK_MS} shader={CURSOR_SHADER}")
     print(f"theme={BUNDLE_THEME_NAME} id={theme_id}")
     print("tabs=vertical pane_glass=on inactive_fade=none")
