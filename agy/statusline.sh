@@ -26,7 +26,6 @@ parsed=$(printf '%s' "$input" | jq -r '
     (.workspace.current_dir // .cwd // ""),
     ((.context_window.used_percentage // 0) | round | tostring),
     ((.context_window.context_window_size // 0) | tostring),
-    (if .exceeds_200k_tokens == true then "1" else "0" end),
     (([.subagents[]? | select(.status == "running")] | length) | tostring),
     ((.task_count // 0) | tostring),
     ((.pending_input_count // 0) | tostring),
@@ -35,7 +34,7 @@ parsed=$(printf '%s' "$input" | jq -r '
   ] | join("\u001f")
 ' 2>/dev/null) || exit 0
 
-IFS="$us" read -r model effort agent cycle_mode dir used_pct ctx_size exceeds_200k running_subs task_count pending_count sandbox_on term_width <<EOF
+IFS="$us" read -r model effort agent cycle_mode dir used_pct ctx_size running_subs task_count pending_count sandbox_on term_width <<EOF
 $parsed
 EOF
 
@@ -101,7 +100,7 @@ case "$cycle_mode" in
   *) c_mode="${esc}[1;36m" ;;
 esac
 
-if [ "$exceeds_200k" = "1" ] || [ "$used_pct" -ge 80 ]; then
+if [ "$used_pct" -ge 80 ]; then
   ctx_color="${esc}[31m"
 elif [ "$used_pct" -ge 50 ]; then
   ctx_color="${esc}[33m"
