@@ -32,6 +32,7 @@ REX_SETTINGS_TITLE_PREFIX = "Settings"
 HOTKEY_LOCK_WAIT_SEC = 1.0
 HOTKEY_STATE_DIR = Path(os.path.expanduser("~/.local/state/aerospace"))
 HOTKEY_LOCK_FILE = HOTKEY_STATE_DIR / "hotkey-lock"
+HOTKEY_PREV_FILE = HOTKEY_STATE_DIR / "hotkey-prev"
 FOCUS_RETRY_DELAY_SEC = 0.05
 HS_CLI = "/opt/homebrew/bin/hs"
 URL_SAFE = frozenset("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_.~")
@@ -307,7 +308,9 @@ RexWindow = namedtuple("RexWindow", "window_id workspace layout")
 MOUSE_WORKSPACE_QUERY = (
     'list-workspaces --monitor mouse --visible --format "#W|%{workspace}"'
 )
-FOCUSED_WINDOW_QUERY = 'list-windows --focused --format "#F|%{window-id}"'
+FOCUSED_WINDOW_QUERY = (
+    'list-windows --focused --format "#F|%{window-id}|%{workspace}"'
+)
 # One `aerospace eval` answers every question a toggle needs. The focused
 # window comes last: AeroSpace fails there on an empty workspace, and that must
 # not cost the rest.
@@ -327,11 +330,12 @@ def aerospace_eval(*commands: str) -> subprocess.CompletedProcess[str]:
 
 def parse_hotkey_state(
     output: str,
-) -> tuple[list[RexWindow], str | None, str | None]:
-    """Rex windows, the workspace under the mouse, and the focused window id."""
+) -> tuple[list[RexWindow], str | None, str | None, str | None]:
+    """Rex windows, the workspace under the mouse, and the focused window id and workspace."""
     windows: list[RexWindow] = []
     workspace: str | None = None
     focused: str | None = None
+    focused_workspace: str | None = None
     for line in output.splitlines():
         if line.startswith("R|"):
             # The title comes last because it may contain "|".
@@ -341,16 +345,76 @@ def parse_hotkey_state(
         elif line.startswith("#W|"):
             workspace = line[3:] or None
         elif line.startswith("#F|"):
-            focused = line[3:] or None
-    return windows, workspace, focused
+            parts = line[3:].split("|", 1)
+            focused = parts[0] or None
+            focused_workspace = (parts[1] or None) if len(parts) == 2 else None
+    return windows, workspace, focused, focused_workspace
 
 
-def hotkey_state() -> tuple[list[RexWindow], str, str | None]:
+def hotkey_state() -> tuple[list[RexWindow], str, str | None, str | None]:
     result = run_cmd(("aerospace", "eval", HOTKEY_STATE_SCRIPT))
-    windows, workspace, focused = parse_hotkey_state(result.stdout)
+    windows, workspace, focused, focused_workspace = parse_hotkey_state(result.stdout)
     if workspace is None:
         raise RuntimeError(result.stderr.strip() or "AeroSpace returned no workspace")
-    return windows, workspace, focused
+    return windows, workspace, focused, focused_workspace
+
+
+def save_hotkey_prev(workspace: str, window_id: str | None) -> None:
+    if window_id is None:
+        HOTKEY_PREV_FILE.unlink(missing_ok=True)
+        return
+    HOTKEY_STATE_DIR.mkdir(parents=True, exist_ok=True)
+    HOTKEY_PREV_FILE.write_text(f"{workspace}\t{window_id}\n")
+
+
+def load_hotkey_prev(workspace: str) -> str | None:
+    try:
+        saved_ws, _, saved_id = HOTKEY_PREV_FILE.read_text().strip().partition("\t")
+    except OSError:
+        return None
+    if saved_ws == workspace and saved_id:
+        return saved_id
+    return None
+
+
+def restore_target_on_workspace(workspace: str, exclude_id: str) -> str | None:
+    """Pick the window on `workspace` to focus before parking the hotkey window.
+
+    Moving the focused floating window off a workspace makes AeroSpace fall back
+    to the first tiled leaf, which loses focus on the previous window and exits
+    fullscreen on any other tiled window. Focusing the target first avoids both.
+    """
+    result = run_cmd(
+        (
+            "aerospace",
+            "list-windows",
+            "--workspace",
+            workspace,
+            "--format",
+            "%{window-id}|%{window-layout}|%{window-is-fullscreen}",
+        )
+    )
+    if result.returncode != 0:
+        return None
+
+    layouts: dict[str, str] = {}
+    fullscreen_id: str | None = None
+    for line in result.stdout.splitlines():
+        parts = line.split("|", 2)
+        if len(parts) != 3:
+            continue
+        win_id, layout, is_fs = parts
+        if not win_id or win_id == exclude_id:
+            continue
+        layouts[win_id] = layout
+        if is_fs == "true" and fullscreen_id is None:
+            fullscreen_id = win_id
+
+    prev_id = load_hotkey_prev(workspace)
+    if prev_id is not None and prev_id in layouts:
+        if fullscreen_id is None or prev_id == fullscreen_id or layouts[prev_id] == "floating":
+            return prev_id
+    return fullscreen_id
 
 
 def find_hotkey_window(windows: Sequence[RexWindow]) -> RexWindow | None:
@@ -372,12 +436,18 @@ def stash_hotkey_size(window_id: str) -> None:
     hammerspoon("floatwindow", action="stash", window=window_id)
 
 
-def hide_hotkey(window_id: str) -> bool:
+def hide_hotkey(window_id: str, workspace: str) -> bool:
     """Park the window on the hiding workspace; the user stays where they are."""
     stash_hotkey_size(window_id)
-    result = aerospace_eval(
+    target_id = restore_target_on_workspace(workspace, exclude_id=window_id)
+    HOTKEY_PREV_FILE.unlink(missing_ok=True)
+    commands: list[str] = []
+    if target_id is not None:
+        commands.append(f"focus --window-id {target_id}")
+    commands.append(
         f"move-node-to-workspace --window-id {window_id} {REX_HOTKEY_HIDE_WORKSPACE}"
     )
+    result = aerospace_eval(*commands)
     return result.returncode == 0
 
 
@@ -405,11 +475,11 @@ def show_hotkey(window: RexWindow, workspace: str, center: bool = False) -> bool
             "eval",
             " && ".join(
                 (
+                    # Float before moving so an adopted tiled window does not
+                    # land in the tiling tree and exit another window's fullscreen.
+                    f"layout --window-id {window_id} floating",
                     f"move-node-to-workspace --focus-follows-window --window-id {window_id} {target}",
                     f"focus --window-id {window_id}",
-                    # Target the window explicitly: floating whatever happens to be
-                    # focused would catch the previously active window instead.
-                    f"layout --window-id {window_id} floating",
                     FOCUSED_WINDOW_QUERY,
                 )
             ),
@@ -515,7 +585,7 @@ def toggle_rex_hotkey() -> None:
             notify("Rex hotkey is still busy", ERROR)
             return
 
-        windows, mouse_workspace, focused_id = hotkey_state()
+        windows, mouse_workspace, focused_id, focused_workspace = hotkey_state()
         # A focused floating Rex window under the mouse is the one on screen:
         # hide it. Visible but unfocused (covered, or focus is elsewhere), or
         # on another monitor than the mouse, means the user wants it here and
@@ -526,9 +596,26 @@ def toggle_rex_hotkey() -> None:
             and focused.layout == "floating"
             and focused.workspace == mouse_workspace != REX_HOTKEY_HIDE_WORKSPACE
         ):
-            hotkey, ok, action = focused, hide_hotkey(focused.window_id), "hide"
+            hotkey, ok, action = (
+                focused,
+                hide_hotkey(focused.window_id, focused.workspace),
+                "hide",
+            )
         else:
+            target = (
+                DEFAULT_WORKSPACE
+                if mouse_workspace == REX_HOTKEY_HIDE_WORKSPACE
+                else mouse_workspace
+            )
             hotkey = find_hotkey_window(windows)
+            prev_id = (
+                focused_id
+                if focused_workspace == target
+                and focused_id is not None
+                and (hotkey is None or focused_id != hotkey.window_id)
+                else None
+            )
+            save_hotkey_prev(target, prev_id)
             if hotkey is None:
                 launch_rex_hotkey(mouse_workspace, {w.window_id for w in windows})
                 return
