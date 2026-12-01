@@ -10,3 +10,4 @@ brew "pinentry-mac"
 
 # Misc
 brew "rsync"
+brew "smartmontools"

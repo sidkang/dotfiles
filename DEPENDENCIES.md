@@ -29,7 +29,7 @@
 | rbw | rbw、pinentry-mac | 用户确认的密码管理基础工具；不读取本机密码库配置 |
 | 发布检查 | jj、gitleaks | `scripts/check-secrets.py` |
 
-无配置的基础工具（Go、rustup、Node、uv、rbw、pinentry-mac、rsync）归入 `tools/Brewfile`，GUI 应用（Chrome、IINA、tinycast）归入 `apps/Brewfile`；sops 在 `age/Brewfile`，gh、zoxide 由 `fish/Brewfile` 安装。
+无配置的基础工具（Go、rustup、Node、uv、rbw、pinentry-mac、rsync、smartmontools）归入 `tools/Brewfile`，GUI 应用（Chrome、IINA、tinycast）归入 `apps/Brewfile`；sops 在 `age/Brewfile`，gh、zoxide 由 `fish/Brewfile` 安装。
 
 ## 功能依赖与尚缺命令
 

@@ -14,7 +14,7 @@ jj 管版本，`mise dot` 管部署。根 `mise.toml` 保存部署映射；各�
    |---|---|
    | 仓库操作与发布检查 | `gh`、`hunk`、`gitleaks` |
    | Shell、搜索与编辑 | `fish`、`starship`、`zoxide`、`neovim`、`ripgrep`、`fd`、`bat`、`eza` |
-   | 脚本与文件迁移 | `node`、`python`、`uv`、`yq`、`rsync` |
+   | 脚本、迁移与磁盘检查 | `node`、`python`、`uv`、`yq`、`rsync`、`smartmontools` |
    | AI 与密码库 | `pi-coding-agent`、`rbw`、`pinentry-mac` |
 
    只补表中的包可用 `brew install <package ...>`；安装后先检查命令版本，再按应用预览和部署配置。`pi` 不依赖 zmx；需要 `zpi` 才单独运行 `mise zmx:install`。`rbw` 的账号和密码库在本机另行配置。
