@@ -71,10 +71,18 @@ if test -d /Applications/Obsidian.app/Contents/MacOS
     fish_add_path -g /Applications/Obsidian.app/Contents/MacOS
 end
 
+set -l rex_cli_dir
 if test -x '/Applications/Rex Beta.app/Contents/Helpers/Rex Server.rex/Contents/MacOS/rex'
-    fish_add_path -g '/Applications/Rex Beta.app/Contents/Helpers/Rex Server.rex/Contents/MacOS'
+    set rex_cli_dir '/Applications/Rex Beta.app/Contents/Helpers/Rex Server.rex/Contents/MacOS'
 else if test -x '/Applications/Rex.app/Contents/Helpers/Rex Server.rex/Contents/MacOS/rex'
-    fish_add_path -g '/Applications/Rex.app/Contents/Helpers/Rex Server.rex/Contents/MacOS'
+    set rex_cli_dir '/Applications/Rex.app/Contents/Helpers/Rex Server.rex/Contents/MacOS'
+end
+if test -n "$rex_cli_dir"
+    fish_add_path -g $rex_cli_dir
+    if not status is-interactive; and set -q SSH_CONNECTION; and not set -q REX_AUTOSTART
+        # Prevent remote SSH from starting Rex Server under sshd-session (breaks macOS Local Network privacy).
+        set -gx REX_AUTOSTART 0
+    end
 end
 
 if test -d /opt/homebrew/opt/rustup/bin
