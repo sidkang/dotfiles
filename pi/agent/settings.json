@@ -1,11 +1,11 @@
 {
-  "lastChangelogVersion": "1.6.0",
+  "lastChangelogVersion": "1.9.0",
   "theme": "catppuccin-latte-custom",
   "defaultProvider": "codex",
   "defaultModel": "gpt-6.2-sol",
   "defaultThinkingLevel": "medium",
   "modelThinkingLevels": {
-    "codex/gpt-6.2-astra": "low",
+    "codex/gpt-6.3-astra": "low",
     "codex/gpt-6.2-sol": "medium",
     "ds/deepseek-flash": "high",
     "gemini/gemini-3.8-flash": "high",
@@ -14,7 +14,8 @@
   "editorPaddingX": 1,
   "enabledModels": [
     "ds/deepseek-flash",
-    "codex/gpt-6.2-sol"
+    "codex/gpt-6.2-sol",
+    "codex/gpt-6.3-astra"
   ],
   "packages": [
     "npm:@ff-labs/pi-fff",
@@ -52,7 +53,6 @@
     "reserveTokens": 16320
   },
   "showHardwareCursor": true,
-  "showCacheMissNotices": true,
   "webAccess": {
     "openai": {
       "model": "codex/gpt-6-luna:medium"
@@ -74,7 +74,7 @@
   "codexTools": {
     "fastMode": {
       "eligibleModels": [
-        "gpt-6.2-astra",
+        "gpt-6.3-astra",
         "gpt-6.2-sol",
         "gpt-6-luna"
       ],
@@ -136,5 +136,11 @@
   },
   "extensionChangelogVersions": {
     "{\"source\":\"git:github.com/sidkang/pi-subagent-manager\",\"scope\":\"user\"}": "1.1.0"
+  },
+  "notices": {
+    "cacheMisses": true,
+    "cacheWarming": true,
+    "compactionCosts": true,
+    "reasoningDrops": true
   }
 }

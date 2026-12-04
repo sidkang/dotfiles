@@ -2,7 +2,7 @@ description: Non-mutating review of scoped changes or existing code for demonstr
 models:
   - codex/gpt-6.2-sol
   - ds/deepseek-flash
-  - codex/gpt-6.2-astra
+  - codex/gpt-6.3-astra
   - xai/grok-4.6
 thinkingLevel: low
 tools:
