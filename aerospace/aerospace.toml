@@ -134,6 +134,10 @@ run = "layout floating"
 if.app-id = "com.apple.DigitalColorMeter"
 run = 'layout floating'
 
+[[on-window-detected]]
+if.app-id = "com.colliderli.iina"
+run = "layout floating"
+
 [[on-window-detected]] # fallback
 if.during-aerospace-startup = true
 run = "move-node-to-workspace 3"
