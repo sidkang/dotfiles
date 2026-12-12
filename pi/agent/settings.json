@@ -2,7 +2,7 @@
   "lastChangelogVersion": "1.9.0",
   "theme": "catppuccin-latte-custom",
   "defaultProvider": "codex",
-  "defaultModel": "gpt-6.2-sol",
+  "defaultModel": "gpt-6.3-astra",
   "defaultThinkingLevel": "medium",
   "modelThinkingLevels": {
     "codex/gpt-6.3-astra": "low",
