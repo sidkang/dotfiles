@@ -32,6 +32,7 @@ set -gx LARKSUITE_CLI_CONFIG_DIR $HOME/.config/lark-cli
 set -gx JUPYTER_CONFIG_DIR $XDG_CONFIG_HOME/jupyter
 set -gx IPYTHONDIR $XDG_CONFIG_HOME/ipython
 set -gx PI_SKIP_VERSION_CHECK 1
+set -gx PI_CLIPBOARD_OSC52 1
 set -q PI_CODING_AGENT_DIR; or set -gx PI_CODING_AGENT_DIR $HOME/.config/pi/agent
 
 if command -q julia
