@@ -1,5 +1,5 @@
 {
-  "lastChangelogVersion": "1.9.0",
+  "lastChangelogVersion": "1.10.0",
   "theme": "catppuccin-latte-custom",
   "defaultProvider": "codex",
   "defaultModel": "gpt-6.3-astra",
@@ -8,12 +8,14 @@
     "codex/gpt-6.3-astra": "low",
     "codex/gpt-6.2-sol": "medium",
     "ds/deepseek-flash": "high",
+    "ccx/deepseek-flash": "high",
     "gemini/gemini-3.8-flash": "high",
     "xai/grok-4.6": "high"
   },
   "editorPaddingX": 1,
   "enabledModels": [
     "ds/deepseek-flash",
+    "ccx/deepseek-flash",
     "codex/gpt-6.2-sol",
     "codex/gpt-6.3-astra"
   ],
@@ -135,12 +137,13 @@
     }
   },
   "extensionChangelogVersions": {
-    "{\"source\":\"git:github.com/sidkang/pi-subagent-manager\",\"scope\":\"user\"}": "1.1.0"
+    "{\"source\":\"git:github.com/sidkang/pi-subagent-manager\",\"scope\":\"user\"}": "1.24.0"
   },
   "notices": {
     "cacheMisses": true,
     "cacheWarming": true,
     "compactionCosts": true,
     "reasoningDrops": true
-  }
+  },
+  "radiusIntroShown": true
 }
