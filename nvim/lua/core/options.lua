@@ -53,7 +53,7 @@ vim.opt.wildoptions:append("fuzzy")
 vim.opt.diffopt:append("algorithm:histogram")
 vim.opt.formatoptions:append({ "m", "M" }) -- wrap at CJK characters, no space when joining CJK lines
 
-if vim.env.SSH_TTY or vim.env.SSH_CONNECTION then vim.g.clipboard = "osc52" end
+if vim.env.SSH_TTY or vim.env.SSH_CONNECTION or vim.env.TERM_PROGRAM == "rex" then vim.g.clipboard = "osc52" end
 -- Sync with the system clipboard after startup.
 vim.schedule(function() o.clipboard = "unnamedplus" end)
 
