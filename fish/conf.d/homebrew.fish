@@ -1,8 +1,6 @@
 set -gx HOMEBREW_NO_AUTO_UPDATE 1
 set -gx HOMEBREW_NO_ANALYTICS 1
 set -gx HOMEBREW_NO_INSTALL_CLEANUP 1
-set -gx HOMEBREW_API_DOMAIN https://mirrors.ustc.edu.cn/homebrew-bottles/api
-set -gx HOMEBREW_ARTIFACT_DOMAIN https://mirrors.ustc.edu.cn/homebrew-bottles
 
 if test -e /opt/homebrew/bin/brew
     set -gx HOMEBREW_PREFIX /opt/homebrew
