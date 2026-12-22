@@ -17,7 +17,7 @@
 
 - Never select `Orchestrator` model variants in any context (session switches, `swarm`, `invoke_subagent`, or `run_workflow`).
 - For subagents (`invoke_subagent` and `run_workflow` agents), keep the default `inherit` model.
-- When spawning a `swarm`, treat this as an explicit user instruction for worker model selection: keep the coordinator on the active session model, query `swarm{action:"models", all:true}`, and pick an exact model + effort variant by role and complexity (do not use `Orchestrator` or legacy `Hydrogen`):
-  - `Gemini Helium` for lightweight or mechanical tasks: `Low`/`Medium` for `swarm_monitor`, simple lookups, and formatting; `High` (default) for well-bounded mechanical edits and build/test loops (upgrade to `Neon` rather than `Helium (XHigh)`).
-  - `Gemini Neon` as the default for normal engineering work: `Medium` for well-specified implementation and unit tests; `High` (default) for standard feature work requiring local design and independent `verifier` review; `XHigh` for tightly coupled multi-file refactors or non-trivial debugging.
-  - `Gemini Carbon` only for particularly hard tasks where `Neon` is insufficient, or when `Neon` quota is exhausted: `Medium` (default) for deep architecture, hard root-cause debugging, or high-risk review; `High` only for extreme reasoning bottlenecks.
+- When spawning a `swarm`, treat this as an explicit user instruction for worker model selection: keep the coordinator on the active session model, query `swarm{action:"models", all:true}`, and pick the leanest tier for each worker's concrete task (never `Orchestrator` or legacy `Hydrogen`):
+  - `Gemini Helium` — **default for everyday work**: `Low`/`Medium` for `swarm_monitor` and simple lookups; `High` (default) for routine coding, codebase/doc audits, data queries, and build/test loops.
+  - `Gemini Neon` — **for complex engineering**: `Medium` (default) for multi-module changes, non-trivial design/analysis, and standard verification; `High` for complex refactors or final `verifier` sign-off (avoid `XHigh` fan-out).
+  - `Gemini Carbon` — **for long-horizon debugging and major architectural planning** (or when `Neon` quota is exhausted): `Medium` (default) or `High` for isolated, high-stakes bottlenecks only—never fan out multiple `Carbon` workers in parallel.
