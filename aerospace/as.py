@@ -6,7 +6,6 @@ from __future__ import annotations
 import fcntl
 import json
 import os
-import signal
 import subprocess
 import sys
 import time
@@ -20,19 +19,16 @@ INFO = "info"
 ERROR = "error"
 GHOST_WORKSPACE = "BIN"
 REX_BUNDLE_ID = "com.superlogical.rex"
-# Rex exposes no macOS window identity, so the hotkey window is identified by
-# where it is: hidden on this workspace, or floating when shown. Other Rex
-# windows must stay tiled.
 REX_HOTKEY_HIDE_WORKSPACE = "T"
 DEFAULT_WORKSPACE = "1"
-REX_WINDOW_WAIT_SEC = 3.0
+REX_WINDOW_WAIT_SEC = 5.0
 # Rex's own Settings window ("Settings - Server") is not a terminal window and
 # must never be taken for the hotkey window.
 REX_SETTINGS_TITLE_PREFIX = "Settings"
-HOTKEY_LOCK_WAIT_SEC = 1.0
 HOTKEY_STATE_DIR = Path(os.path.expanduser("~/.local/state/aerospace"))
 HOTKEY_LOCK_FILE = HOTKEY_STATE_DIR / "hotkey-lock"
 HOTKEY_PREV_FILE = HOTKEY_STATE_DIR / "hotkey-prev"
+HOTKEY_ID_FILE = HOTKEY_STATE_DIR / "rex-window-id"
 FOCUS_RETRY_DELAY_SEC = 0.05
 HS_CLI = "/opt/homebrew/bin/hs"
 URL_SAFE = frozenset("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_.~")
@@ -278,28 +274,15 @@ def toggle_app(app_name: str) -> None:
 
 @contextmanager
 def hotkey_lock():
-    """Yield True when this process owns the toggle, False after waiting too long.
-
-    A second press during a slow launch would otherwise see no hotkey window
-    yet and open another one. Waiting lets a press that follows a normal
-    toggle see the finished state.
-    """
-
-    def give_up(*_):
-        raise TimeoutError
-
+    """Coalesce presses during a toggle instead of undoing a slow launch."""
     HOTKEY_STATE_DIR.mkdir(parents=True, exist_ok=True)
-    with open(HOTKEY_LOCK_FILE, "w") as handle:
-        signal.signal(signal.SIGALRM, give_up)
-        signal.setitimer(signal.ITIMER_REAL, HOTKEY_LOCK_WAIT_SEC)
+    with HOTKEY_LOCK_FILE.open("a") as handle:
         try:
-            fcntl.flock(handle, fcntl.LOCK_EX)
-            owned = True
-        except TimeoutError:
-            owned = False
-        finally:
-            signal.setitimer(signal.ITIMER_REAL, 0)
-        yield owned
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            yield False
+            return
+        yield True
 
 
 RexWindow = namedtuple("RexWindow", "window_id workspace layout")
@@ -418,15 +401,22 @@ def restore_target_on_workspace(workspace: str, exclude_id: str) -> str | None:
 
 
 def find_hotkey_window(windows: Sequence[RexWindow]) -> RexWindow | None:
-    """The hidden window, else a floating one, else the only Rex window."""
-    hidden = [w for w in windows if w.workspace == REX_HOTKEY_HIDE_WORKSPACE]
-    if hidden:
-        return hidden[0]
+    # Only trust a saved ID if AeroSpace still lists it as a Rex terminal.
+    try:
+        saved_id = HOTKEY_ID_FILE.read_text().strip()
+    except FileNotFoundError:
+        saved_id = None
+    for window in windows:
+        if window.window_id == saved_id:
+            return window
+    for window in windows:
+        if window.workspace == REX_HOTKEY_HIDE_WORKSPACE:
+            return window
     floating = [w for w in windows if w.layout == "floating"]
-    if floating:
+    if len(floating) == 1:
         return floating[0]
-    # A lone window is adopted rather than opening a second one.
-    if len(windows) == 1:
+    # Adopt a lone tiled window only on first use, not after closing the hotkey.
+    if not saved_id and len(windows) == 1:
         return windows[0]
     return None
 
@@ -440,7 +430,6 @@ def hide_hotkey(window_id: str, workspace: str) -> bool:
     """Park the window on the hiding workspace; the user stays where they are."""
     stash_hotkey_size(window_id)
     target_id = restore_target_on_workspace(workspace, exclude_id=window_id)
-    HOTKEY_PREV_FILE.unlink(missing_ok=True)
     commands: list[str] = []
     if target_id is not None:
         commands.append(f"focus --window-id {target_id}")
@@ -448,7 +437,10 @@ def hide_hotkey(window_id: str, workspace: str) -> bool:
         f"move-node-to-workspace --window-id {window_id} {REX_HOTKEY_HIDE_WORKSPACE}"
     )
     result = aerospace_eval(*commands)
-    return result.returncode == 0
+    if result.returncode != 0:
+        return False
+    HOTKEY_PREV_FILE.unlink(missing_ok=True)
+    return True
 
 
 def show_hotkey(window: RexWindow, workspace: str, center: bool = False) -> bool:
@@ -459,41 +451,25 @@ def show_hotkey(window: RexWindow, workspace: str, center: bool = False) -> bool
     False means the window is gone.
     """
     window_id = window.window_id
-    # Showing it on the hiding workspace would leave the user looking at
-    # nothing and make the next toggle appear to do nothing.
-    target = DEFAULT_WORKSPACE if workspace == REX_HOTKEY_HIDE_WORKSPACE else workspace
-    if window.workspace != target:
+    commands = []
+    if window.layout != "floating":
+        commands.append(f"layout --window-id {window_id} floating")
+    if window.workspace != workspace:
         center = True
-        # A tiled window's frame is its tile, not a size worth keeping.
-        if window.layout == "floating":
+        # Parking already stashed the real size, before the move to T.
+        if window.layout == "floating" and window.workspace != REX_HOTKEY_HIDE_WORKSPACE:
             stash_hotkey_size(window_id)
-    # `&&`, not `;`: eval reports only the last command's status, so with `;`
-    # a vanished window id would go unnoticed.
-    result = run_cmd(
-        (
-            "aerospace",
-            "eval",
-            " && ".join(
-                (
-                    # Float before moving so an adopted tiled window does not
-                    # land in the tiling tree and exit another window's fullscreen.
-                    f"layout --window-id {window_id} floating",
-                    f"move-node-to-workspace --focus-follows-window --window-id {window_id} {target}",
-                    f"focus --window-id {window_id}",
-                    FOCUSED_WINDOW_QUERY,
-                )
-            ),
+        commands.append(
+            f"move-node-to-workspace --focus-follows-window --window-id {window_id} {workspace}"
         )
-    )
+    commands.extend((f"focus --window-id {window_id}", FOCUSED_WINDOW_QUERY))
+    result = run_cmd(("aerospace", "eval", " && ".join(commands)))
     if result.returncode != 0:
-        # The window id no longer exists. "already belongs to workspace" and
-        # "already floating" are warnings with status 0.
         return False
     if parse_hotkey_state(result.stdout)[2] != window_id:
         focus_window_robustly(window_id)
     if center:
         hammerspoon("floatwindow", action="move", target="center", window=window_id)
-    ensure_rex_terminal()
     return True
 
 
@@ -509,26 +485,30 @@ def rex_run(*args: str, check: bool = False) -> subprocess.CompletedProcess[str]
 
 
 def wait_for_new_rex_window(before_ids: set[str]) -> RexWindow | None:
-    deadline = time.time() + REX_WINDOW_WAIT_SEC
-    while time.time() < deadline:
+    deadline = time.monotonic() + REX_WINDOW_WAIT_SEC
+    while time.monotonic() < deadline:
         created = [w for w in hotkey_state()[0] if w.window_id not in before_ids]
         if len(created) == 1:
             return created[0]
         if len(created) > 1:
-            notify("Multiple new Rex windows appeared", ERROR)
-            return None
+            raise RuntimeError("Multiple new Rex windows appeared")
         time.sleep(0.05)
     return None
 
 
-def rex_local_client() -> str:
-    result = rex_run("--autostart=false", "client", "ls", "--json", check=True)
-    # SSH-backed clients can also report kind=app, transport=unix, and a live PID.
-    gui_pids = {
+def managed_rex_pids() -> set[int]:
+    return {
         app["app-pid"]
         for app in json.loads(check_cmd(("aerospace", "list-apps", "--json")))
         if app.get("app-bundle-id") == REX_BUNDLE_ID
     }
+
+
+def rex_local_client(gui_pids: set[int] | None = None) -> str:
+    # SSH-backed clients can also report kind=app, transport=unix, and a live PID.
+    if gui_pids is None:
+        gui_pids = managed_rex_pids()
+    result = rex_run("--autostart=false", "client", "ls", "--json", check=True)
     local_apps = []
     for client in json.loads(result.stdout)["clients"]:
         principal = client.get("principal") or {}
@@ -554,10 +534,19 @@ def ensure_rex_terminal() -> None:
             rex_run("window", "new", "-s", session, check=True)
 
 
-def launch_rex_hotkey(workspace: str, before_ids: set[str]) -> None:
-    if before_ids:
-        result = rex_run("-C", rex_local_client(), "do", "client.window.new")
+def launch_rex_hotkey(before_ids: set[str]) -> RexWindow:
+    gui_pids = managed_rex_pids()
+    if gui_pids:
+        # A running app with zero windows need not create one on activation.
+        result = rex_run("-C", rex_local_client(gui_pids), "do", "client.window.new")
     else:
+        # Do not create duplicate windows when AeroSpace lost track of the app.
+        query = (
+            'ObjC.import("AppKit"); '
+            f'$.NSRunningApplication.runningApplicationsWithBundleIdentifier("{REX_BUNDLE_ID}").count'
+        )
+        if before_ids or int(check_cmd(("osascript", "-l", "JavaScript", "-e", query))):
+            raise RuntimeError("AeroSpace cannot see running Rex. Restart AeroSpace.")
         # Opening the app creates the first window; never request a second one.
         for app in REX_APP_CANDIDATES:
             if os.path.isdir(f"/Applications/{app}.app"):
@@ -566,63 +555,39 @@ def launch_rex_hotkey(workspace: str, before_ids: set[str]) -> None:
         else:
             raise FileNotFoundError("Rex app not found")
     if result.returncode:
-        notify(result.stderr.strip() or "Failed to open Rex window", ERROR)
-        return
+        raise RuntimeError(result.stderr.strip() or "Failed to open Rex window")
 
     window = wait_for_new_rex_window(before_ids)
     if window is None:
-        notify("Rex hotkey window did not appear", ERROR)
-        return
-    # A fresh window is tiled: floating it marks it as the hotkey window.
-    if not show_hotkey(window, workspace, center=True):
-        notify("Failed to show Rex hotkey window", ERROR)
+        raise RuntimeError("AeroSpace saw no new Rex window within 5s")
+    return window
 
 
 def toggle_rex_hotkey() -> None:
-    """Hide the hotkey window when it is on screen and focused, else summon it."""
     with hotkey_lock() as owned:
         if not owned:
-            notify("Rex hotkey is still busy", ERROR)
             return
 
-        windows, mouse_workspace, focused_id, focused_workspace = hotkey_state()
-        # A focused floating Rex window under the mouse is the one on screen:
-        # hide it. Visible but unfocused (covered, or focus is elsewhere), or
-        # on another monitor than the mouse, means the user wants it here and
-        # in front, not gone.
-        focused = next((w for w in windows if w.window_id == focused_id), None)
-        if (
-            focused is not None
-            and focused.layout == "floating"
-            and focused.workspace == mouse_workspace != REX_HOTKEY_HIDE_WORKSPACE
-        ):
-            hotkey, ok, action = (
-                focused,
-                hide_hotkey(focused.window_id, focused.workspace),
-                "hide",
-            )
-        else:
-            target = (
-                DEFAULT_WORKSPACE
-                if mouse_workspace == REX_HOTKEY_HIDE_WORKSPACE
-                else mouse_workspace
-            )
-            hotkey = find_hotkey_window(windows)
-            prev_id = (
-                focused_id
-                if focused_workspace == target
-                and focused_id is not None
-                and (hotkey is None or focused_id != hotkey.window_id)
-                else None
-            )
-            save_hotkey_prev(target, prev_id)
-            if hotkey is None:
-                launch_rex_hotkey(mouse_workspace, {w.window_id for w in windows})
-                return
-            ok = show_hotkey(hotkey, mouse_workspace)
-            action = "show"
-        if not ok:
-            notify(f"Failed to {action} Rex hotkey window {hotkey.window_id}", ERROR)
+        windows, mouse, focused_id, focused_ws = hotkey_state()
+        target = DEFAULT_WORKSPACE if mouse == REX_HOTKEY_HIDE_WORKSPACE else mouse
+        window = find_hotkey_window(windows)
+        created = window is None
+        if window is None:
+            window = launch_rex_hotkey({w.window_id for w in windows})
+        window_id = window.window_id
+        HOTKEY_ID_FILE.write_text(window_id)
+
+        if window.workspace == target and focused_id == window_id and window.layout == "floating":
+            if not hide_hotkey(window_id, target):
+                raise RuntimeError(f"Failed to hide Rex window {window_id}")
+            return
+
+        if not show_hotkey(window, target, center=created):
+            raise RuntimeError(f"Failed to show Rex window {window_id}")
+        previous = focused_id if focused_ws == target and focused_id != window_id else None
+        save_hotkey_prev(target, previous)
+        if created:
+            ensure_rex_terminal()
 
 
 def cycle_app_win(direction: str) -> None:

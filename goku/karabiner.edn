@@ -46,16 +46,17 @@
                   nil
                   {:afterup [["aerospace-mode" 0] [:hs "whichkey?action=hide&group=aerospace-mode"]] :alone :!Squote}]]}
 
-        {:des "aerospace quote"
-         :rules [[:escape [:as-py "app toggle obsidian"] ["escape-mode" 1]]
+        {:des "Esc: Rex; double Esc: Obsidian"
+         :rules [[:escape [["escape-mode" 0] [:as-py "app toggle obsidian"]] ["escape-mode" 1]]
                  [:escape
                   ["escape-mode" 1]
                   nil
-                  {:delayed {:invoked [[:as-py "rex toggle-hotkey"] ["escape-mode" 0]]
+                  {:delayed {:invoked [["escape-mode" 0] [:as-py "rex toggle-hotkey"]]
                              :canceled ["escape-mode" 0]}
-                   :params {:delay 120}}]
+                   :params {:delay 120}}]]}
 
-                 [:f1 [:as "focus-back-and-forth"]]
+        {:des "aerospace quote"
+         :rules [[:f1 [:as "focus-back-and-forth"]]
 
                  [:f2 [:as "macos-native-fullscreen"] ["f2-mode" 1]]
                  [:f2 ["f2-mode" 1] nil {:delayed {:invoked [[:as "fullscreen"] ["f2-mode" 0]] :canceled ["f2-mode" 0]}}]
